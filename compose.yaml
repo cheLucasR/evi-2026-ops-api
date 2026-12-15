@@ -1,0 +1,60 @@
+services:
+  novedades-db:
+    image: mysql:8.4.3
+    container_name: novedades-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT_EXTERNAL:-3307}:3306"
+    volumes:
+      - novedades_mysql_data:/var/lib/mysql
+    networks:
+      - novedades_net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  novedades-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: novedades-api
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://novedades-db:3306/${MYSQL_DATABASE}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      SERVER_PORT: 8083
+    ports:
+      - "127.0.0.1:${APP_PORT_EXTERNAL:-8083}:8083"
+    depends_on:
+      novedades-db:
+        condition: service_healthy
+    networks:
+      - novedades_net
+
+  novedades-adminer:
+    image: adminer:4.8.1
+    container_name: novedades-adminer
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ADMINER_PORT_EXTERNAL:-8084}:8080"
+    depends_on:
+      - novedades-db
+    networks:
+      - novedades_net
+
+volumes:
+  novedades_mysql_data:
+    name: novedades_mysql_data
+
+networks:
+  novedades_net:
+    name: novedades_net
+    driver: bridge
